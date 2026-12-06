@@ -15,6 +15,14 @@ import org.checkerframework.checker.index.qual.NonNegative;
 ///
 public interface YangName extends CharSequence, Comparable<YangName> {
 
+    /// Create a value-based name for the given string, with a real [#toString()], [#equals(Object)] & [#hashCode()].
+    ///
+    /// @param name The YANG identifier string.
+    ///
+    static @NonNull YangName of(final @NonNull String name) {
+        return YangNames.of(name);
+    }
+
     /// Convert this YANG kebab-case name to its Java `lowerCamelCase` equivalent.
     ///
     /// For example, `admin-status` becomes `adminStatus`.

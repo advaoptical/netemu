@@ -16,6 +16,14 @@ import lombok.NonNull;
 ///
 public interface YangNamespace extends Comparable<YangNamespace> {
 
+    /// Create a value-based namespace for the given URI, with a real [#toString()], [#equals(Object)] & [#hashCode()].
+    ///
+    /// @param uri The namespace URI.
+    ///
+    static @NonNull YangNamespace of(final @NonNull URI uri) {
+        return YangNamespaces.of(uri);
+    }
+
     /// Get the namespace as a {@link URI} instance.
     ///
     @NonNull URI uri();
