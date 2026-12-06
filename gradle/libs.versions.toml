@@ -16,12 +16,12 @@ jsr173 = '1.0'
 maven = '3.9.6'
 metainf-services = '1.11'
 poet = '1.13.0'
-streamex = '0.8.2'
+streamex = '0.9.0'
 typetools = '0.6.3'
 vaadin = '23.3.12'
 
 # - compile -
-lombok = '1.18.46'
+lombok = '1.18.48'
 
 # - opendaylight -
 yangtools = '11.0.6_1-ADVA'
