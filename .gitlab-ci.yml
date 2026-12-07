@@ -1,4 +1,4 @@
-image: gitlab.rd.advaoptical.com:4567/at/anden/netemu/ci:latest # <-- Built from ci.Dockerfile
+image: bln-gitlab.rd.adtran.com:4567/at/anden/netemu/ci:latest # <-- Built from ci.Dockerfile
 
 variables:
     GIT_DEPTH: 0 # <-- Clone full history for proper versioning w/ com.palantir.git-version & setuptools_scm, & commit linting.
