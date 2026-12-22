@@ -26,6 +26,13 @@ testemu/gradle.properties
 
 *.egg-info/
 .eggs/
+.hatch/
+.mypy_cache/
+.pixi/
+.pytest_cache/
+.ruff_cache/
+src/main/python/emupy/__version__.py
+emupy-cli/src/main/python/emupy_cli/__version__.py
 
 bin/
 build/

@@ -1,0 +1,77 @@
+// Resolves the dependencies of an emupy declaration and writes what was resolved as JSON.
+// -PemupySpec=<spec.json> names the input: {"repositories": [{"id", "url", "auth_env"}], "dependencies": ["g:a:v"], "output": "<result.json>"}.
+
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+def spec = new JsonSlurper().parse(file(findProperty('emupySpec')))
+
+repositories {
+    spec.repositories.each { entry ->
+        maven {
+            name = entry.id
+            url = uri(entry.url)
+            if (entry.auth_env) {
+                def header = System.getenv(entry.auth_env)
+                def colon = header ? header.indexOf(':') : -1
+                if (colon < 0) {
+                    throw new GradleException("Environment variable ${entry.auth_env} must hold a header line 'Name: value'")
+                }
+                credentials(HttpHeaderCredentials) {
+                    name = header.substring(0, colon).trim()
+                    value = header.substring(colon + 1).trim()
+                }
+                authentication {
+                    create('header', HttpHeaderAuthentication)
+                }
+            }
+        }
+    }
+}
+
+configurations {
+    emupyResolve {
+        canBeConsumed = false
+        canBeResolved = true
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
+        }
+    }
+}
+
+dependencies {
+    spec.dependencies.each { coordinate ->
+        add('emupyResolve', coordinate)
+    }
+}
+
+tasks.register('emupyLock') {
+    def resolvable = configurations.emupyResolve
+    def output = file(spec.output)
+    doLast {
+        def components = [:]
+        resolvable.incoming.resolutionResult.allComponents.each { component ->
+            def id = component.moduleVersion
+            components["${id.group}:${id.name}:${id.version}".toString()] = component
+        }
+        def artifacts = resolvable.resolvedConfiguration.resolvedArtifacts.collect { artifact ->
+            def id = artifact.moduleVersion.id
+            def component = components["${id.group}:${id.name}:${id.version}".toString()]
+            // A SNAPSHOT component prints as group:name:version:timestamp, which the public API does not expose otherwise.
+            def parts = component.id.toString().split(':')
+            [
+                group: id.group,
+                name: id.name,
+                version: id.version,
+                timestamp: parts.length == 4 ? parts[3] : null,
+                classifier: artifact.classifier,
+                extension: artifact.extension,
+                repository: component.repositoryId,
+                file: artifact.file.absolutePath,
+            ]
+        }
+        output.text = JsonOutput.prettyPrint(JsonOutput.toJson([artifacts: artifacts]))
+    }
+}
