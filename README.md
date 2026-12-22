@@ -154,6 +154,8 @@ The `jgo.toml` in the root directory puts the local build of `sdn4j-yang` and it
   path/to/netemu> pixi run -e jep ijep
   ```
 
+Jars from Maven Central are downloaded from a mirror if you configure one: `emupy` reads the `<mirror>` of `mirrorOf` `central` (or `*`) from `~/.m2/settings.xml`, where `${env.NAME}` placeholders in its URL are resolved, or from the file named by `EMUPY_MAVEN_SETTINGS`. `EMUPY_REPO__CENTRAL=https://mirror.example.com/maven2` takes precedence, and the `repo` table of `emupy`'s `config.toml` sets it permanently. Only Central is mirrored, never other repositories, and credentials are never read from Maven's settings.
+
 After changing `jgo.toml`, regenerate the lock with `pixi run -e dev lock-java`. Tests, formatting, linting, and type checks run with `pixi run -e dev test`, `format`, `lint`, and `typecheck`; `pixi run -e jep test` also runs the tests that need a real JVM with Jep.
 
 ### Before you start coding... a quick NETMEU API overview

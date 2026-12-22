@@ -11,6 +11,8 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, Settings
 
 from .env import ENV_PREFIX
 from .errors import SettingsError
+from .lock import CENTRAL_REPOSITORY
+from .maven_settings import central_mirror, default_maven_settings
 
 __all__ = ('ConfigFileSource', 'Settings', 'default_cache_dir', 'default_config_file', 'normalize_id')
 
@@ -139,6 +141,12 @@ class Settings(BaseSettings):
     repo: dict[str, str] = {}
     """Repository id to base URL or directory (Maven layout), replacing the declaration's URL. Environment: ``EMUPY_REPO__ID``."""
 
+    maven_settings: Path = Field(default_factory=default_maven_settings)
+    """The Maven settings file whose mirror of Maven Central is used, unless ``repo`` has ``central``.
+
+    Environment: ``EMUPY_MAVEN_SETTINGS``.
+    """
+
     auth: dict[str, SecretStr] = {}
     """Repository id to an HTTP header line ``Name: value``. Environment only: ``EMUPY_AUTH__<ID>``."""
 
@@ -171,13 +179,22 @@ class Settings(BaseSettings):
         return init_settings, env_settings, ConfigFileSource(settings_cls)
 
     def repo_override(self, repository_id: str, /) -> str | None:
-        """Look up the override of a repository's base.
+        """Look up the override of a repository's base: ``repo``, and for Maven Central also the Maven settings mirror.
+
+        An invalid Maven settings file is a ``SettingsError``, but only when the lookup is for Maven Central.
 
         Returns:
             The base URL or directory, or ``None`` if the repository is not overridden.
 
         """
-        return self.repo.get(normalize_id(repository_id))
+        normalized = normalize_id(repository_id)
+        if (override := self.repo.get(normalized)) is not None:
+            return override
+
+        if normalized == CENTRAL_REPOSITORY:
+            return central_mirror(self.maven_settings)
+
+        return None
 
     def auth_header(self, repository_id: str, /) -> SecretStr | None:
         """Look up the credentials of a repository.
