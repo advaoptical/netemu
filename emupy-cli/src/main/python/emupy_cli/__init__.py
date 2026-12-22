@@ -223,12 +223,12 @@ def run(
     ctx.exit(result.returncode)
 
 
-@main.command(context_settings={'allow_interspersed_args': False})
+@main.command(context_settings={'allow_interspersed_args': False, 'ignore_unknown_options': True})
 @project_options
 @click.option('--java-version', 'requires', metavar='RANGE', help='Java releases to accept, narrowing the declared ones.')
 @click.option('--jvm-arg', 'jvm_args', multiple=True, metavar='OPTION', help='Option for the JVM; repeatable.')
-@click.argument('script', type=click.Path(path_type=Path, exists=True, dir_okay=False))
-@click.argument('args', nargs=-1)
+@click.option('-m', '--module', metavar='MODULE', help='Run a module as __main__ instead of a script, like python -m.')
+@click.argument('args', nargs=-1, metavar='[SCRIPT] [ARGS]...')
 @click.pass_context
 def run_jep(
     ctx: click.Context,
@@ -236,18 +236,31 @@ def run_jep(
     package: str | None,
     requires: str | None,
     jvm_args: tuple[str, ...],
-    script: Path,
+    module: str | None,
     args: tuple[str, ...],
 ) -> None:
-    """Run SCRIPT, a Python script, inside a JVM with JEP and the locked jars as classpath.
+    """Run SCRIPT, a Python script, or with -m a module, inside a JVM with JEP and the locked jars as classpath.
 
     The jep package of the Python that runs emupy is used, and that Python is the one the JVM embeds. Everything after
-    SCRIPT goes to the script. The exit code is the one of the script.
+    SCRIPT, or after the options if -m is given, goes to the script or module. The exit code is the one of the
+    script or module.
     """
     settings = ctx.ensure_object(Settings)
     with reported():
         java_project = load_project(settings, project, package)
-        result = java_project.run_jep(script, *args, jvm_args=jvm_args, java=java_project.java(requires))
+        install = java_project.java(requires)
+        if module is not None:
+            result = java_project.run_jep_module(module, *args, jvm_args=jvm_args, java=install)
+
+        else:
+            if not args:
+                ctx.fail('Missing SCRIPT, or give -m MODULE.')
+
+            script, *script_args = args
+            if not Path(script).is_file():
+                ctx.fail(f'SCRIPT {script!r} is not a file.')
+
+            result = java_project.run_jep(script, *script_args, jvm_args=jvm_args, java=install)
 
     ctx.exit(result.returncode)
 

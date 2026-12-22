@@ -1,6 +1,7 @@
 """Tests for the lock producer: the generated Gradle build's spec and result, the lock that is written, and real Gradle runs."""
 
 import hashlib
+import json
 import shutil
 from collections.abc import Sequence
 from pathlib import Path
@@ -75,6 +76,59 @@ def publish(
         (folder / 'maven-metadata.xml').write_text(metadata, encoding='utf-8')
 
     return Resolved(group=group, name=name, version=version, timestamp=timestamp, extension='jar', repository='r', file=jar)
+
+
+def publish_environment_variants(repository: Path, coordinate: str, *, jvm: bytes, android: bytes) -> None:
+    """Write a library whose Gradle module metadata has a standard-JVM and an Android runtime variant, like Guava.
+
+    Both jars are named ``<name>-<version>.jar``; the standard-JVM one is at the Maven path, which is where a lock
+    fetches it, and the Android one is in the subfolder ``android``.
+    """
+    group, name, version = coordinate.split(':')
+    folder = repository / group.replace('.', '/') / name / version
+    (folder / 'android').mkdir(parents=True)
+    jar = f'{name}-{version}.jar'
+    (folder / jar).write_bytes(jvm)
+    (folder / 'android' / jar).write_bytes(android)
+
+    def variant(variant_name: str, environment: str, url: str, content: bytes) -> dict[str, object]:
+        return {
+            'name': variant_name,
+            'attributes': {
+                'org.gradle.category': 'library',
+                'org.gradle.dependency.bundling': 'external',
+                'org.gradle.jvm.version': 8,
+                'org.gradle.libraryelements': 'jar',
+                'org.gradle.usage': 'java-runtime',
+                'org.gradle.jvm.environment': environment,
+            },
+            'capabilities': [
+                {'group': group, 'name': name, 'version': version},
+                {'group': 'g.collections', 'name': name, 'version': version},
+            ],
+            'files': [
+                {
+                    'name': jar,
+                    'url': url,
+                    'size': len(content),
+                    'sha1': hashlib.sha1(content, usedforsecurity=False).hexdigest(),
+                    'md5': hashlib.md5(content, usedforsecurity=False).hexdigest(),
+                }
+            ],
+        }
+
+    module = {
+        'formatVersion': '1.1',
+        'component': {'group': group, 'module': name, 'version': version},
+        'variants': [
+            variant('jreRuntimeElements', 'standard-jvm', jar, jvm),
+            variant('androidRuntimeElements', 'android', f'android/{jar}', android),
+        ],
+    }
+    (folder / f'{name}-{version}.module').write_text(json.dumps(module), encoding='utf-8')
+    pom = POM.format(group=group, name=name, version=version, dependencies='')
+    pom = pom.replace('<modelVersion>', '<!-- do_not_remove: published-with-gradle-metadata -->\n<modelVersion>')
+    (folder / f'{name}-{version}.pom').write_text(pom, encoding='utf-8')
 
 
 def declaration_for(repository: Path, coordinates: Sequence[str], *, extra: str = '') -> bytes:
@@ -345,6 +399,20 @@ def test_real_gradle_locks_transitive_dependencies_and_a_snapshot(tmp_path: Path
     assert by_coordinate['g:dep:2.0'].sha256 == hashlib.sha256(b'dependency').hexdigest()
     assert Lock.load(tmp_path / 'java.lock.toml') == lock
     check_lock(tmp_path, settings=settings)
+
+
+def test_real_gradle_picks_the_standard_jvm_variant(tmp_path: Path) -> None:
+    """A library with standard-JVM and Android runtime variants, like Guava, locks the standard-JVM jar."""
+    require_gradle()
+    repository = tmp_path / 'repo'
+    publish_environment_variants(repository, 'g:multi:1.0', jvm=b'jvm jar', android=b'android jar')
+    (tmp_path / 'jgo.toml').write_bytes(declaration_for(repository, ['g:multi:1.0']))
+
+    lock = produce_lock(tmp_path, settings=settings_for(tmp_path))
+
+    assert [(artifact.coordinate, artifact.sha256) for artifact in lock.artifacts] == [
+        ('g:multi:1.0', hashlib.sha256(b'jvm jar').hexdigest())
+    ]
 
 
 def test_real_gradle_reports_an_unresolvable_dependency(tmp_path: Path) -> None:

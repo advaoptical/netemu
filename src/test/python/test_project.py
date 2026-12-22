@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from emupy.errors import JavaNotFound, JavaVersionError, LockError, LockStale
+from emupy.errors import JavaNotFound, JavaVersionError, LocalArtifactMissing, LockError, LockStale
 from emupy.java import JavaInstall, find_java
 from emupy.lock import Declaration, Lock
 from emupy.project import JavaProject, argfile_text, write_argfile
@@ -53,7 +53,12 @@ def fake_jdk(root: Path, *, release: str = '27.0.1', exit_code: int = 0) -> Path
 
 
 def write_project(
-    directory: Path, jars: Sequence[tuple[str, bytes]], *, java_version: str = '>=27', declaration_suffix: str = ''
+    directory: Path,
+    jars: Sequence[tuple[str, bytes]],
+    *,
+    java_version: str = '>=27',
+    declaration_suffix: str = '',
+    local: Sequence[str] = (),
 ) -> None:
     """Write ``jgo.toml``, ``java.lock.toml`` and a directory repository that holds the jars.
 
@@ -62,6 +67,7 @@ def write_project(
         jars: Maven-layout path and content of each locked jar.
         java_version: The declaration's Java range.
         declaration_suffix: Appended to the declaration after the lock was written for it.
+        local: The declaration's ``[local]`` paths.
 
     """
     repository = directory / 'repo'
@@ -78,6 +84,9 @@ def write_project(
         f'[java]\nversion = "{java_version}"\n\n[repositories]\nr = "{repository.as_posix()}"\n\n'
         '[entrypoints]\nmain = "demo.Main"\n'
     )
+    if local:
+        declaration += '\n[local]\npaths = [' + ', '.join(f'"{path}"' for path in local) + ']\n'
+
     (directory / 'jgo.toml').write_bytes((declaration + declaration_suffix).encode())
     spec = hashlib.sha256(declaration.encode()).hexdigest()
     (directory / 'java.lock.toml').write_text(
@@ -114,6 +123,54 @@ def test_classpath_fetches_in_lock_order(tmp_path: Path) -> None:
 
     assert [path.read_bytes() for path in classpath] == [b'second', b'first']
     assert all(project.settings.cache in path.parents for path in classpath)
+
+
+def test_local_paths_come_first_relative_to_the_declaration(tmp_path: Path) -> None:
+    """``[local]`` paths are resolved in the declaration's folder, in declaration order, before the locked jars."""
+    write_project(tmp_path, [('x/a/1/a-1.jar', b'locked')], local=['build/classes', 'build/extra/*.jar'])
+    (tmp_path / 'build' / 'classes').mkdir(parents=True)
+    (tmp_path / 'build' / 'extra').mkdir()
+    (tmp_path / 'build' / 'extra' / 'b.jar').write_bytes(b'b')
+    (tmp_path / 'build' / 'extra' / 'a.jar').write_bytes(b'a')
+    project = JavaProject.from_directory(tmp_path, settings=settings_for(tmp_path))
+
+    classpath = project.classpath()
+
+    build = tmp_path / 'build'
+    assert classpath[:3] == (build / 'classes', build / 'extra' / 'a.jar', build / 'extra' / 'b.jar')
+    assert classpath[3].read_bytes() == b'locked'
+    assert project.local_classpath() == classpath[:3]
+
+
+def test_local_path_that_matches_nothing(tmp_path: Path) -> None:
+    """A pattern without a match is an error that says to build first, and nothing is fetched."""
+    write_project(tmp_path, [('x/a/1/a-1.jar', b'locked')], local=['build/classes'])
+    project = JavaProject.from_directory(tmp_path, settings=settings_for(tmp_path))
+
+    with pytest.raises(LocalArtifactMissing, match='build it first'):
+        project.classpath()
+
+    assert not project.settings.cache.exists()
+
+
+def test_local_paths_need_a_folder(tmp_path: Path) -> None:
+    """A project that was not read from a folder cannot resolve ``[local]`` paths."""
+    write_project(tmp_path, [('x/a/1/a-1.jar', b'locked')], local=['build/classes'])
+    folder_project = JavaProject.from_directory(tmp_path, settings=settings_for(tmp_path))
+    project = JavaProject(folder_project.declaration, folder_project.lock, folder_project.settings)
+
+    with pytest.raises(LockError, match='folder'):
+        project.classpath()
+
+
+def test_without_local_paths_the_classpath_is_the_lock_only(tmp_path: Path) -> None:
+    """A declaration without ``[local]`` has no local classpath, even for a project without a folder."""
+    write_project(tmp_path, [('x/a/1/a-1.jar', b'locked')])
+    folder_project = JavaProject.from_directory(tmp_path, settings=settings_for(tmp_path))
+    project = JavaProject(folder_project.declaration, folder_project.lock, folder_project.settings)
+
+    assert project.local_classpath() == ()
+    assert len(project.classpath()) == 1
 
 
 def test_stale_lock(tmp_path: Path) -> None:

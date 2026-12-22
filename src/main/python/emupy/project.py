@@ -1,14 +1,15 @@
 """A Java project: a declaration and its lock, from which a classpath is fetched and Java processes are run."""
 
+import glob
 import hashlib
 import os
 import subprocess
 from collections.abc import Mapping, Sequence
 from importlib import resources
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 
-from .errors import FetchError, LockError
+from .errors import FetchError, LocalArtifactMissing, LockError
 from .fetch import fetch_all
 from .java import JavaInstall, VersionRange, find_java
 from .jep import BOOT_SCRIPT, jep_environment, jep_info
@@ -68,11 +69,15 @@ def write_argfile(cache: Path, classpath: Sequence[Path]) -> Path:
 class JavaProject:
     """A declaration and its lock, with the settings that say where to fetch from and which Java to use."""
 
-    def __init__(self, declaration: Declaration, lock: Lock, settings: Settings | None = None) -> None:
-        """Remember the files' content; the settings default to ``Settings()``."""
+    def __init__(self, declaration: Declaration, lock: Lock, settings: Settings | None = None, base: Path | None = None) -> None:
+        """Remember the files' content; the settings default to ``Settings()``.
+
+        ``base`` is the folder of the declaration file, which the declaration's ``[local]`` paths are relative to.
+        """
         self.declaration = declaration
         self.lock = lock
         self.settings = settings or Settings()
+        self.base = base
 
     @classmethod
     def from_package(
@@ -121,7 +126,7 @@ class JavaProject:
             The project.
 
         """
-        return cls(Declaration.load(directory / declaration), Lock.load(directory / lock), settings)
+        return cls(Declaration.load(directory / declaration), Lock.load(directory / lock), settings, directory)
 
     def java_requirement(self, requires: str | None = None, /) -> str | None:
         """Combine the Java range of the declaration with a narrower one of the caller.
@@ -153,15 +158,47 @@ class JavaProject:
         """
         return find_java(self.java_requirement(requires), settings=self.settings)
 
+    def local_classpath(self) -> tuple[Path, ...]:
+        """Find the files and folders that the declaration's ``[local]`` paths match.
+
+        A pattern matches in the order of its sorted matches. Each pattern must match something, since a local build
+        that is not there yet would otherwise be missing from the classpath without a trace.
+
+        Returns:
+            The paths, in the order of the declaration; none if it has no ``[local]`` paths.
+
+        Raises:
+            LockError: If the declaration has ``[local]`` paths and the project has no folder to resolve them in.
+            LocalArtifactMissing: If a pattern matches nothing.
+
+        """
+        patterns = self.declaration.local.paths
+        if not patterns:
+            return ()
+
+        if self.base is None:
+            raise LockError('The declaration has [local] paths, so the project must be read from a folder')
+
+        found: list[Path] = []
+        for pattern in patterns:
+            matches = sorted(glob.glob(pattern, root_dir=self.base, recursive=True))
+            if not matches:
+                raise LocalArtifactMissing(f'No local path matches {pattern!r} in {self.base}: build it first')
+
+            found.extend(self.base / match for match in matches)
+
+        return tuple(found)
+
     def classpath(self) -> tuple[Path, ...]:
         """Fetch the locked jars that are not in the cache yet, after checking that the lock fits the declaration.
 
         Returns:
-            The paths of all locked jars, in the order of the lock.
+            The local paths of the declaration, then the paths of all locked jars in the order of the lock.
 
         """
         self.lock.check(self.declaration)
-        return fetch_all(self.lock.artifacts, self.declaration.repositories, self.settings)
+        local = self.local_classpath()
+        return (*local, *fetch_all(self.lock.artifacts, self.declaration.repositories, self.settings))
 
     def run_java(
         self,
@@ -239,10 +276,72 @@ class JavaProject:
             The finished process.
 
         """
+        command = self.jep_command('script', str(script), args, jvm_args, java)
+        return subprocess.run(
+            command, cwd=cwd, env=jep_environment(env), capture_output=capture_output, text=True, timeout=timeout, check=check
+        )
+
+    def run_jep_module(
+        self,
+        module: str,
+        *args: str,
+        jvm_args: Sequence[str] = (),
+        java: JavaInstall | None = None,
+        check: bool = False,
+        cwd: Path | None = None,
+        env: Mapping[str, str] | None = None,
+        capture_output: bool = False,
+        timeout: float | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        """Run a Python module as ``__main__`` inside a JVM with JEP, like ``python -m``, e.g. ``code`` or ``IPython``.
+
+        Everything else is as in :meth:`run_jep`; the module must be importable by the running Python.
+
+        Args:
+            module: The module name.
+            args: The arguments of the module, passed on unchanged.
+            jvm_args: Options for the JVM, put after the ones that JEP needs.
+            java: The installation to run; found with :meth:`java` if omitted.
+            check: Raise :class:`subprocess.CalledProcessError` if the process fails.
+            cwd: The working directory of the process.
+            env: The environment to extend with what the embedded Python needs; the current one if omitted.
+            capture_output: Capture standard output and error as text.
+            timeout: Seconds after which the process is killed.
+
+        Returns:
+            The finished process.
+
+        """
+        command = self.jep_command('module', module, args, jvm_args, java)
+        return subprocess.run(
+            command, cwd=cwd, env=jep_environment(env), capture_output=capture_output, text=True, timeout=timeout, check=check
+        )
+
+    def jep_command(
+        self,
+        mode: Literal['script', 'module'],
+        target: str,
+        args: Sequence[str] = (),
+        jvm_args: Sequence[str] = (),
+        java: JavaInstall | None = None,
+    ) -> list[str]:
+        """Build the command that runs a script or module inside a JVM with JEP; fetches what the classpath needs.
+
+        Args:
+            mode: Whether ``target`` is the path of a script or the name of a module.
+            target: The script or module.
+            args: The arguments of the script or module.
+            jvm_args: Options for the JVM, put after the ones that JEP needs.
+            java: The installation to run; found with :meth:`java` if omitted.
+
+        Returns:
+            The command.
+
+        """
         info = jep_info()
         install = java or self.java()
         argfile = write_argfile(self.settings.cache, (info.jar, *self.classpath()))
-        command = [
+        return [
             str(install.executable),
             '--enable-native-access=ALL-UNNAMED',
             f'-Djava.library.path={info.directory}',
@@ -250,9 +349,7 @@ class JavaProject:
             f'@{argfile}',
             'jep.Run',
             BOOT_SCRIPT.as_posix(),
-            str(script),
+            mode,
+            target,
             *args,
         ]
-        return subprocess.run(
-            command, cwd=cwd, env=jep_environment(env), capture_output=capture_output, text=True, timeout=timeout, check=check
-        )

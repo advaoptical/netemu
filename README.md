@@ -136,6 +136,26 @@ Then, the main `com.adva:netemu` Java package is installable with Gradle task `:
 
 Now, everything is ready for starting your first EMU-Project; or building, running, and contributing to existing EMU-Projects!
 
+### Python and Java tooling with emupy
+
+The `emupy` and `emupy-cli` Python packages in this repository launch Java processes, and Python scripts inside a JVM through Jep, with Maven dependencies that are declared in `jgo.toml` and locked, with checksums, in `java.lock.toml`. They are managed by [pixi](https://pixi.sh); its environments are `default` (emupy only), `dev` (tests, linters, Java tasks), and `jep` (`dev` plus Jep and IPython).
+
+The `jgo.toml` in the root directory puts the local build of `sdn4j-yang` and its third-party libraries on the classpath. The core `com.adva:netemu` package is not part of it yet. A Gradle that can run JDK 25+ must be on the `PATH`.
+
+> IN A TERMINAL, build the Java module, then start an interactive Python session inside a JVM, either with the standard REPL (`jep`) or with IPython (`ijep`):
+
+* ```shell
+  path/to/netemu> pixi run -e dev build-java
+  path/to/netemu> pixi run -e jep jep
+  >>> from com.adtran.at.sdn4j.yang import YangName
+  ```
+
+* ```shell
+  path/to/netemu> pixi run -e jep ijep
+  ```
+
+After changing `jgo.toml`, regenerate the lock with `pixi run -e dev lock-java`. Tests, formatting, linting, and type checks run with `pixi run -e dev test`, `format`, `lint`, and `typecheck`; `pixi run -e jep test` also runs the tests that need a real JVM with Jep.
+
 ### Before you start coding... a quick NETMEU API overview
 
 ```mermaid

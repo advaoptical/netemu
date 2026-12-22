@@ -66,12 +66,29 @@ def test_empty_declaration_has_defaults() -> None:
     assert declaration.java.version is None
     assert not declaration.repositories
     assert declaration.dependencies.coordinates == ()
+    assert declaration.local.paths == ()
+
+
+def test_declaration_local_paths() -> None:
+    """The ``[local]`` paths are read in order, and they change the digest."""
+    data = b'[local]\npaths = ["b/classes", "a/*.jar"]\n'
+
+    declaration = Declaration.parse(data)
+
+    assert declaration.local.paths == ('b/classes', 'a/*.jar')
+    assert declaration.sha256 != Declaration.parse(b'').sha256
 
 
 @pytest.mark.parametrize(
     'data',
-    [b'not = [valid', b'\xff\xfe', b'[repositories]\nid = 5\n', b'[dependencies]\ncoordinates = "x"\n'],
-    ids=['syntax', 'encoding', 'repository-type', 'coordinates-type'],
+    [
+        b'not = [valid',
+        b'\xff\xfe',
+        b'[repositories]\nid = 5\n',
+        b'[dependencies]\ncoordinates = "x"\n',
+        b'[local]\npaths = "x"\n',
+    ],
+    ids=['syntax', 'encoding', 'repository-type', 'coordinates-type', 'local-type'],
 )
 def test_declaration_errors(data: bytes) -> None:
     """Malformed declarations raise LockError naming the source."""

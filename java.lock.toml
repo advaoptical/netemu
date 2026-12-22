@@ -1,0 +1,29 @@
+lock-version = 1
+spec-sha256 = "d6fcc7698abb64030acd802d3b382c75b35b563c33eb6a3105241cb8b905919e"
+
+[java]
+requires = ">=25"
+
+[[artifact]]
+coordinate = "one.util:streamex:0.9.0"
+repository = "central"
+path = "one/util/streamex/0.9.0/streamex-0.9.0.jar"
+sha256 = "d52b64d7ec48f1acf37980fee0eaaa09315e92113c5c1ca42b104e75aba8fae9"
+size = 327277
+scope = "runtime"
+
+[[artifact]]
+coordinate = "org.checkerframework:checker-qual:3.52.0"
+repository = "central"
+path = "org/checkerframework/checker-qual/3.52.0/checker-qual-3.52.0.jar"
+sha256 = "0b5bb1a4bdc4e4b1217482fe598efcaab4e1fba7b37f9412639178fc8116fc05"
+size = 241628
+scope = "runtime"
+
+[[artifact]]
+coordinate = "org.jetbrains:annotations:26.1.0"
+repository = "central"
+path = "org/jetbrains/annotations/26.1.0/annotations-26.1.0.jar"
+sha256 = "ebc7aec252ed0c7d2d04c039d7f00e69f7b86b1f493c741d67b3ef31b986b054"
+size = 31094
+scope = "runtime"

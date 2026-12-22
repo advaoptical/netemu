@@ -368,7 +368,31 @@ def test_run_jep_passes_arguments_in_order(
     assert result.exit_code == 0
     assert tokens[:3] == ['--enable-native-access=ALL-UNNAMED', f'-Djava.library.path={tmp_path}', '-Xmx1g']
     assert tokens[3].startswith('@')
-    assert tokens[4:] == ['jep.Run', BOOT_SCRIPT.as_posix(), str(script), 'a', '-v', '--jvm-arg']
+    assert tokens[4:] == ['jep.Run', BOOT_SCRIPT.as_posix(), 'script', str(script), 'a', '-v', '--jvm-arg']
+
+
+def test_run_jep_module(tmp_path: Path, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    """``-m`` runs a module, and the arguments after the options, unknown ones included, go to it."""
+    write_project(tmp_path)
+    jdk = fake_jdk(tmp_path / 'jdk')
+    monkeypatch.setattr(project, 'jep_info', lambda: JepInfo(version='1', jar=tmp_path / 'jep-1.jar', directory=tmp_path))
+
+    options = ('--cache', tmp_path / 'cache', '--java-home', jdk)
+
+    result = emupy(*options, 'run-jep', '--project', tmp_path, '-m', 'IPython', '--simple-prompt', 'x')
+
+    tokens = capfd.readouterr().out.split()
+    assert result.exit_code == 0
+    assert tokens[3:] == ['jep.Run', BOOT_SCRIPT.as_posix(), 'module', 'IPython', '--simple-prompt', 'x']
+
+
+def test_run_jep_needs_a_script_or_a_module(tmp_path: Path) -> None:
+    """Without a script and without ``-m`` the command is a usage error."""
+    write_project(tmp_path)
+
+    result = emupy('--cache', tmp_path / 'cache', 'run-jep', '--project', tmp_path)
+
+    assert result.exit_code == 2
 
 
 def test_run_jep_exit_code_is_the_scripts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

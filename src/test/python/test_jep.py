@@ -186,7 +186,7 @@ def test_boot_script_runs_the_script_as_main(tmp_path: Path) -> None:
     script.write_text(SCRIPT, encoding='utf-8')
 
     result = subprocess.run(
-        [sys.executable, str(BOOT_SCRIPT), str(script).replace(':', '\\:'), 'a\\:b', 'plain'],
+        [sys.executable, str(BOOT_SCRIPT), 'script', str(script).replace(':', '\\:'), 'a\\:b', 'plain'],
         capture_output=True,
         text=True,
         check=False,
@@ -194,6 +194,26 @@ def test_boot_script_runs_the_script_as_main(tmp_path: Path) -> None:
 
     assert result.returncode == 3
     assert json.loads(result.stdout) == {'name': '__main__', 'file': str(script), 'argv': [str(script), 'a:b', 'plain']}
+
+
+def test_boot_script_runs_a_module_as_main(tmp_path: Path) -> None:
+    """A module runs as ``__main__`` with the given arguments, like ``python -m``."""
+    (tmp_path / 'probe_module.py').write_text(SCRIPT, encoding='utf-8')
+
+    result = subprocess.run(
+        [sys.executable, str(BOOT_SCRIPT), 'module', 'probe_module', 'a\\:b'],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=tmp_path,
+        env=os.environ | {'PYTHONPATH': str(tmp_path)},
+    )
+
+    assert result.returncode == 3
+    report = json.loads(result.stdout)
+    assert report['name'] == '__main__'
+    assert Path(report['file']) == tmp_path / 'probe_module.py'
+    assert report['argv'] == [str(tmp_path / 'probe_module.py'), 'a:b']
 
 
 def test_command_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -208,7 +228,18 @@ def test_command_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert tokens[:3] == ['--enable-native-access=ALL-UNNAMED', f'-Djava.library.path={tmp_path / "jepdir"}', '-Xmx1g']
     classpath = (tmp_path / 'jepdir' / 'jep-1.jar', *java_project.classpath())
     assert Path(tokens[3][1:]).read_text(encoding='utf-8') == argfile_text(classpath)
-    assert tokens[4:] == ['jep.Run', BOOT_SCRIPT.as_posix(), 'script.py', 'one', 'two']
+    assert tokens[4:] == ['jep.Run', BOOT_SCRIPT.as_posix(), 'script', 'script.py', 'one', 'two']
+
+
+def test_module_command_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A module is run by name, with its arguments after it."""
+    write_project(tmp_path, b'jar')
+    monkeypatch.setattr(project, 'jep_info', lambda: fake_jep(tmp_path / 'jepdir'))
+    java_project = JavaProject.from_directory(tmp_path, settings=settings_for(tmp_path, fake_jdk(tmp_path / 'jdk')))
+
+    result = java_project.run_jep_module('code', '-q', capture_output=True)
+
+    assert result.stdout.split()[3:] == ['jep.Run', BOOT_SCRIPT.as_posix(), 'module', 'code', '-q']
 
 
 def test_environment_is_extended(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -246,6 +277,20 @@ def test_missing_jep_is_reported_before_anything_is_fetched(tmp_path: Path, monk
     assert not (tmp_path / 'cache').exists()
 
 
+def small_jar(directory: Path) -> bytes:
+    """Make a valid jar with one entry, which a real JVM accepts on its classpath.
+
+    Returns:
+        The jar's bytes.
+
+    """
+    path = directory / 'small.jar'
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.writestr('x.txt', 'x')
+
+    return path.read_bytes()
+
+
 def real_java_with_jep() -> JavaInstall:
     """Find a Java for the real test, or skip it if there is none or if jep is not installed in this Python.
 
@@ -267,11 +312,7 @@ def real_java_with_jep() -> JavaInstall:
 def test_real_jvm_runs_the_script_with_jep(tmp_path: Path) -> None:
     """A script runs inside a real JVM as ``__main__``, sees its arguments, its output arrives and its exit code is passed on."""
     install = real_java_with_jep()
-    jar = tmp_path / 'empty.jar'
-    with zipfile.ZipFile(jar, 'w') as archive:
-        archive.writestr('x.txt', 'x')
-
-    write_project(tmp_path, jar.read_bytes(), java_version='>=8')
+    write_project(tmp_path, small_jar(tmp_path), java_version='>=8')
     script = tmp_path / 'script.py'
     script.write_text(JEP_SCRIPT, encoding='utf-8')
     java_project = JavaProject.from_directory(tmp_path, settings=settings_for(tmp_path))
@@ -285,3 +326,15 @@ def test_real_jvm_runs_the_script_with_jep(tmp_path: Path) -> None:
         f"argv ['one', {f'two:{tmp_path}'!r}]",
         f'java {install.version}',
     ]
+
+
+def test_real_jvm_runs_a_module_with_jep(tmp_path: Path) -> None:
+    """A standard library module runs inside a real JVM like ``python -m``: its arguments arrive and its output is complete."""
+    install = real_java_with_jep()
+    write_project(tmp_path, small_jar(tmp_path), java_version='>=8')
+    java_project = JavaProject.from_directory(tmp_path, settings=settings_for(tmp_path))
+
+    result = java_project.run_jep_module('calendar', '2026', '12', java=install, capture_output=True)
+
+    assert result.returncode == 0, result.stderr
+    assert 'December 2026' in result.stdout

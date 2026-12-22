@@ -18,6 +18,7 @@ __all__ = (
     'Declaration',
     'DependenciesSection',
     'JavaSection',
+    'LocalSection',
     'Lock',
     'LockJavaSection',
     'Sha256',
@@ -84,6 +85,13 @@ class DependenciesSection(BaseModel):
     """The declared Maven coordinates."""
 
 
+class LocalSection(BaseModel):
+    """The ``[local]`` table of the declaration file: files and folders that are put on the classpath without being locked."""
+
+    paths: tuple[str, ...] = ()
+    """Paths relative to the declaration file's folder, or absolute; ``*`` and ``**`` patterns are allowed."""
+
+
 class Declaration(BaseModel):
     """The parsed declaration file: what to resolve, where from, and which entry points exist.
 
@@ -100,6 +108,7 @@ class Declaration(BaseModel):
     """Repository id to base URL, in order of preference."""
 
     dependencies: DependenciesSection = DependenciesSection()
+    local: LocalSection = LocalSection()
     entrypoints: dict[str, str] = {}
     """Entry point name to main class."""
 
