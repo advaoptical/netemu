@@ -5,15 +5,17 @@ import os
 import shutil
 import subprocess
 import sys
+from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 
 import pytest
 from click.testing import CliRunner, Result
 
-from emupy import settings
+from emupy import jep, project, settings
 from emupy.env import ENV_PREFIX
 from emupy.errors import JavaNotFound, JavaVersionError
 from emupy.java import find_java
+from emupy.jep import BOOT_SCRIPT, JepInfo
 from emupy_cli import main
 
 WINDOWS = sys.platform == 'win32'
@@ -346,6 +348,68 @@ def test_run_java_version_narrows_the_declared_range(tmp_path: Path) -> None:
     result = emupy(*options, 'run', '--project', tmp_path, '--java-version', '25-26', 'main')
 
     assert result.exit_code == 1
+
+
+def test_run_jep_passes_arguments_in_order(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """JEP's options come first, then JVM options, the argfile, ``jep.Run``, the boot script, the script and its arguments."""
+    write_project(tmp_path)
+    jdk = fake_jdk(tmp_path / 'jdk')
+    monkeypatch.setattr(project, 'jep_info', lambda: JepInfo(version='1', jar=tmp_path / 'jep-1.jar', directory=tmp_path))
+    script = tmp_path / 'script.py'
+    script.write_text('', encoding='utf-8')
+
+    options = ('--cache', tmp_path / 'cache', '--java-home', jdk)
+
+    result = emupy(*options, 'run-jep', '--project', tmp_path, '--jvm-arg=-Xmx1g', script, 'a', '-v', '--jvm-arg')
+
+    tokens = capfd.readouterr().out.split()
+    assert result.exit_code == 0
+    assert tokens[:3] == ['--enable-native-access=ALL-UNNAMED', f'-Djava.library.path={tmp_path}', '-Xmx1g']
+    assert tokens[3].startswith('@')
+    assert tokens[4:] == ['jep.Run', BOOT_SCRIPT.as_posix(), str(script), 'a', '-v', '--jvm-arg']
+
+
+def test_run_jep_exit_code_is_the_scripts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The command exits with the exit code of the JVM process."""
+    write_project(tmp_path)
+    jdk = fake_jdk(tmp_path / 'jdk', exit_code=3)
+    monkeypatch.setattr(project, 'jep_info', lambda: JepInfo(version='1', jar=tmp_path / 'jep-1.jar', directory=tmp_path))
+    script = tmp_path / 'script.py'
+    script.write_text('', encoding='utf-8')
+
+    result = emupy('--cache', tmp_path / 'cache', '--java-home', jdk, 'run-jep', '--project', tmp_path, script)
+
+    assert result.exit_code == 3
+
+
+def test_run_jep_needs_an_existing_script(tmp_path: Path) -> None:
+    """A script that does not exist is a usage error."""
+    write_project(tmp_path)
+
+    result = emupy('--cache', tmp_path / 'cache', 'run-jep', '--project', tmp_path, tmp_path / 'missing.py')
+
+    assert result.exit_code == 2
+
+
+def test_run_jep_reports_a_missing_jep_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without the jep package the command fails with one message and nothing is fetched."""
+    write_project(tmp_path)
+    jdk = fake_jdk(tmp_path / 'jdk')
+    script = tmp_path / 'script.py'
+    script.write_text('', encoding='utf-8')
+
+    def missing(name: str) -> str:
+        raise PackageNotFoundError(name)
+
+    monkeypatch.setattr(jep, 'version', missing)
+
+    result = emupy('--cache', tmp_path / 'cache', '--java-home', jdk, 'run-jep', '--project', tmp_path, script)
+
+    assert result.exit_code == 1
+    assert 'jep package is not installed' in result.output
+    assert not (tmp_path / 'cache').exists()
 
 
 def test_real_java_runs_with_the_locked_classpath(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:

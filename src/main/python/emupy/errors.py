@@ -8,6 +8,7 @@ __all__ = (
     'FetchError',
     'JavaNotFound',
     'JavaVersionError',
+    'JepNotFound',
     'LocalArtifactMissing',
     'LockError',
     'LockStale',
@@ -46,6 +47,10 @@ class LocalArtifactMissing(FetchError):
 
 class ResolveError(EmuError):
     """The dependencies of a declaration could not be resolved, so no lock was written."""
+
+
+class JepNotFound(EmuError):
+    """The ``jep`` package is not installed in the running Python, or its jar is missing."""
 
 
 class JavaNotFound(EmuError):

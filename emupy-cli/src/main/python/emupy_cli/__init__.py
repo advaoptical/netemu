@@ -223,6 +223,35 @@ def run(
     ctx.exit(result.returncode)
 
 
+@main.command(context_settings={'allow_interspersed_args': False})
+@project_options
+@click.option('--java-version', 'requires', metavar='RANGE', help='Java releases to accept, narrowing the declared ones.')
+@click.option('--jvm-arg', 'jvm_args', multiple=True, metavar='OPTION', help='Option for the JVM; repeatable.')
+@click.argument('script', type=click.Path(path_type=Path, exists=True, dir_okay=False))
+@click.argument('args', nargs=-1)
+@click.pass_context
+def run_jep(
+    ctx: click.Context,
+    project: Path | None,
+    package: str | None,
+    requires: str | None,
+    jvm_args: tuple[str, ...],
+    script: Path,
+    args: tuple[str, ...],
+) -> None:
+    """Run SCRIPT, a Python script, inside a JVM with JEP and the locked jars as classpath.
+
+    The jep package of the Python that runs emupy is used, and that Python is the one the JVM embeds. Everything after
+    SCRIPT goes to the script. The exit code is the one of the script.
+    """
+    settings = ctx.ensure_object(Settings)
+    with reported():
+        java_project = load_project(settings, project, package)
+        result = java_project.run_jep(script, *args, jvm_args=jvm_args, java=java_project.java(requires))
+
+    ctx.exit(result.returncode)
+
+
 @main.command()
 @click.option('--requires', metavar='RANGE', help='Java releases to accept, e.g. 25-27.')
 @click.pass_obj

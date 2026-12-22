@@ -7,6 +7,10 @@ requires-pixi = ">=0.87.0"
 emupy = { path = ".", editable = true }
 emupy-cli = { path = "emupy-cli", editable = true }
 
+[environments]
+default = { solve-group = "default" }
+jep = { features = ["jep"], solve-group = "default" }
+
 [dependencies]
 click = "~=8.5.0"
 git = "*"
@@ -33,3 +37,15 @@ cmd = ["python", "-m", "pytest"]
 
 [tasks.typecheck]
 cmd = ["mypy"]
+
+# The environment with JEP, for the tests that run a Python script inside a JVM: pixi run -e jep test
+[feature.jep.pypi-dependencies]
+jep = "~=4.3.2"
+
+[feature.jep.dependencies]
+# Python 3.15 moved the shared library out of "python"; jep links against it.
+libpython = "~=3.15.2"
+
+[feature.jep.target.win-64.activation.env]
+# Python 3.15 moved its headers to include/python/, where the build of jep does not look.
+INCLUDE = "%CONDA_PREFIX%\\include\\python;%INCLUDE%"
