@@ -303,7 +303,7 @@ def real_java_with_jep() -> JavaInstall:
         return find_java()
 
     except JepNotFound as error:
-        pytest.skip(f'Run in the jep environment (pixi run -e jep test) to test with a real JVM: {error}')
+        pytest.skip(f'Run in the jep environment (pixi run --environment jep test) to test with a real JVM: {error}')
 
     except (JavaNotFound, JavaVersionError) as error:
         pytest.skip(f'No JDK to run the real-JVM test: {error}')

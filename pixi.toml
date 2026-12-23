@@ -23,7 +23,7 @@ python = "~=3.15.2"
 rich-click = "~=1.9.9"
 tomli-w = "~=1.2.0"
 
-# Project management: pixi run -e dev <task>, or -e jep <task> to include the tests that need a real JVM with JEP
+# Project management: pixi run --environment dev <task>, or --environment jep <task> to include the tests that need a real JVM with JEP
 [feature.dev.dependencies]
 hatch = "~=1.18.2"
 mypy = "~=2.4.1"
@@ -58,7 +58,7 @@ cmd = ["hatch", "build", "--clean"]
 depends-on = ["build-python"]
 cmd = ["hatch", "publish", "--no-prompt"]
 
-# The environment with JEP, for the tests that run a Python script inside a JVM: pixi run -e jep test
+# The environment with JEP, for the tests that run a Python script inside a JVM: pixi run --environment jep test
 [feature.jep.pypi-dependencies]
 jep = "~=4.4.0"
 
@@ -67,7 +67,7 @@ jep = "~=4.4.0"
 libpython = "~=3.15.2"
 ipython = "~=9.19.1"
 
-# Interactive Python inside a JVM with the classpath of jgo.toml (pixi run -e jep build-java first): jep is the
+# Interactive Python inside a JVM with the classpath of jgo.toml (pixi run --environment jep build-java first): jep is the
 # standard REPL, ijep is IPython
 [feature.jep.tasks.jep]
 cmd = ["emupy", "run-jep", "-m", "code"]
