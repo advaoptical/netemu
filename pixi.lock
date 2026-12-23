@@ -673,7 +673,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
       - pypi: ./
       - pypi: ./emupy-cli
-      - pypi: https://files.pythonhosted.org/packages/f3/df/2af8063636862e47005fc508a998a5e7a1dc6c26ced95f547af9e2a820c9/jep-4.3.2.tar.gz
+      - pypi: https://files.pythonhosted.org/packages/f7/4f/e73ab939b0a7aa54c1c56e5425a51a8e6dd03e77e768341b62e5d6a67992/jep-4.4.0.tar.gz
       osx-64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/annotated-types-0.8.0-pyhd8ed1ab_0.conda
@@ -797,7 +797,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zstd-1.6.0-h7710f1d_0.conda
       - pypi: ./
       - pypi: ./emupy-cli
-      - pypi: https://files.pythonhosted.org/packages/f3/df/2af8063636862e47005fc508a998a5e7a1dc6c26ced95f547af9e2a820c9/jep-4.3.2.tar.gz
+      - pypi: https://files.pythonhosted.org/packages/f7/4f/e73ab939b0a7aa54c1c56e5425a51a8e6dd03e77e768341b62e5d6a67992/jep-4.4.0.tar.gz
       win-64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/annotated-types-0.8.0-pyhd8ed1ab_0.conda
@@ -911,7 +911,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.6.0-h49982e4_0.conda
       - pypi: ./
       - pypi: ./emupy-cli
-      - pypi: https://files.pythonhosted.org/packages/f3/df/2af8063636862e47005fc508a998a5e7a1dc6c26ced95f547af9e2a820c9/jep-4.3.2.tar.gz
+      - pypi: https://files.pythonhosted.org/packages/f7/4f/e73ab939b0a7aa54c1c56e5425a51a8e6dd03e77e768341b62e5d6a67992/jep-4.4.0.tar.gz
 packages:
 - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
   build_number: 20
@@ -945,7 +945,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/ast-serialize?source=hash-mapping
+  - pkg:pypi/ast-serialize?source=compressed-mapping
   run_exports: {}
   size: 1154166
   timestamp: 1792226506979
@@ -1969,7 +1969,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/hatchling?source=hash-mapping
+  - pkg:pypi/hatchling?source=compressed-mapping
   run_exports: {}
   size: 62916
   timestamp: 1793191159729
@@ -2907,7 +2907,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/truststore?source=compressed-mapping
+  - pkg:pypi/truststore?source=hash-mapping
   run_exports: {}
   size: 24467
   timestamp: 1791873594717
@@ -2984,7 +2984,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/virtualenv?source=compressed-mapping
+  - pkg:pypi/virtualenv?source=hash-mapping
   run_exports: {}
   size: 2819386
   timestamp: 1797586096230
@@ -3954,10 +3954,10 @@ packages:
   - emupy
   - rich-click~=1.9.9
   requires_python: ~=3.15.2
-- pypi: https://files.pythonhosted.org/packages/f3/df/2af8063636862e47005fc508a998a5e7a1dc6c26ced95f547af9e2a820c9/jep-4.3.2.tar.gz
+- pypi: https://files.pythonhosted.org/packages/f7/4f/e73ab939b0a7aa54c1c56e5425a51a8e6dd03e77e768341b62e5d6a67992/jep-4.4.0.tar.gz
   name: jep
-  version: 4.3.2
-  sha256: 4deb6f9f5bc993a0818861efc5323ccc71373c4c38f303fc412998f02dde6e5c
+  version: 4.4.0
+  sha256: 152e66e940ba4d17eebf04cdb973de25b1c5843612e51ebcbd4264065b806c8a
   requires_dist:
   - numpy>=1.7 ; extra == 'numpy'
   requires_python: '>=3.10'

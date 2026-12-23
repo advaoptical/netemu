@@ -51,7 +51,7 @@ cmd = ["emupy", "lock"]
 
 # The environment with JEP, for the tests that run a Python script inside a JVM: pixi run -e jep test
 [feature.jep.pypi-dependencies]
-jep = "~=4.3.2"
+jep = "~=4.4.0"
 
 [feature.jep.dependencies]
 # Python 3.15 moved the shared library out of "python"; jep links against it.
