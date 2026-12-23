@@ -15,7 +15,7 @@ dynamic = ["version"]
 
 requires-python = "~=3.15.2"
 
-dependencies = ["httpx~=0.28.1", "pydantic~=2.14.3", "pydantic-settings~=2.16.4", "platformdirs~=4.16.0", "tomli-w~=1.2.0"]
+dependencies = ["httpx~=0.28.1", "pydantic~=2.14.3", "pydantic-settings~=2.16.4", "platformdirs~=4.14.10", "tomli-w~=1.2.0"]
 
 [dependency-groups]
 dev = [
