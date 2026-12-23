@@ -34,6 +34,9 @@ class SpecRepository(BaseModel):
     auth_env: str | None = None
     """The name of the environment variable that holds the header line ``Name: value``, if the repository needs one."""
 
+    groups: tuple[str, ...] = ()
+    """The Maven groups, with their subgroups, that only this repository serves."""
+
 
 class Spec(BaseModel):
     """The input of the generated build."""
@@ -153,7 +156,8 @@ def build_spec(declaration: Declaration, settings: Settings, output: Path) -> tu
             environment[auth_env] = header.get_secret_value()
 
         base = settings.repo_override(repository_id) or declared
-        repositories.append(SpecRepository(id=repository_id, url=repository_url(base), auth_env=auth_env))
+        groups = declaration.groups.get(repository_id, ())
+        repositories.append(SpecRepository(id=repository_id, url=repository_url(base), auth_env=auth_env, groups=groups))
 
     return Spec(repositories=tuple(repositories), dependencies=declaration.dependencies.coordinates, output=output), environment
 

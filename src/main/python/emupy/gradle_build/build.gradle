@@ -1,5 +1,5 @@
 // Resolves the dependencies of an emupy declaration and writes what was resolved as JSON.
-// -PemupySpec=<spec.json> names the input: {"repositories": [{"id", "url", "auth_env"}], "dependencies": ["g:a:v"], "output": "<result.json>"}.
+// -PemupySpec=<spec.json> names the input: {"repositories": [{"id", "url", "auth_env", "groups"}], "dependencies": ["g:a:v"], "output": "<result.json>"}.
 
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
@@ -8,23 +8,37 @@ def spec = new JsonSlurper().parse(file(findProperty('emupySpec')))
 
 repositories {
     spec.repositories.each { entry ->
-        maven {
-            name = entry.id
-            url = uri(entry.url)
-            if (entry.auth_env) {
-                def header = System.getenv(entry.auth_env)
-                def colon = header ? header.indexOf(':') : -1
-                if (colon < 0) {
-                    throw new GradleException("Environment variable ${entry.auth_env} must hold a header line 'Name: value'")
-                }
-                credentials(HttpHeaderCredentials) {
-                    name = header.substring(0, colon).trim()
-                    value = header.substring(colon + 1).trim()
-                }
-                authentication {
-                    create('header', HttpHeaderAuthentication)
+        def declare = {
+            maven {
+                name = entry.id
+                url = uri(entry.url)
+                if (entry.auth_env) {
+                    def header = System.getenv(entry.auth_env)
+                    def colon = header ? header.indexOf(':') : -1
+                    if (colon < 0) {
+                        throw new GradleException("Environment variable ${entry.auth_env} must hold a header line 'Name: value'")
+                    }
+                    credentials(HttpHeaderCredentials) {
+                        name = header.substring(0, colon).trim()
+                        value = header.substring(colon + 1).trim()
+                    }
+                    authentication {
+                        create('header', HttpHeaderAuthentication)
+                    }
                 }
             }
+        }
+
+        // The groups of a repository come only from it and are never asked of the others
+        if (entry.groups) {
+            exclusiveContent {
+                forRepository(declare)
+                filter {
+                    entry.groups.each { group -> includeGroupAndSubgroups(group) }
+                }
+            }
+        } else {
+            declare()
         }
     }
 }

@@ -79,6 +79,17 @@ def test_declaration_local_paths() -> None:
     assert declaration.sha256 != Declaration.parse(b'').sha256
 
 
+def test_declaration_groups() -> None:
+    """The ``[groups]`` of a declared repository and of Maven Central are read in order, and they change the digest."""
+    data = b'[repositories]\nr = "https://host/r"\n[groups]\nr = ["com.example", "org.example.tools"]\ncentral = ["one.util"]\n'
+
+    declaration = Declaration.parse(data)
+
+    assert declaration.groups == {'r': ('com.example', 'org.example.tools'), 'central': ('one.util',)}
+    assert declaration.sha256 != Declaration.parse(b'[repositories]\nr = "https://host/r"\n').sha256
+    assert not Declaration.parse(b'').groups
+
+
 @pytest.mark.parametrize(
     'data',
     [
@@ -87,8 +98,24 @@ def test_declaration_local_paths() -> None:
         b'[repositories]\nid = 5\n',
         b'[dependencies]\ncoordinates = "x"\n',
         b'[local]\npaths = "x"\n',
+        b'[groups]\nr = "com.example"\n',
+        b'[repositories]\nr = "u"\n[groups]\nr = ["com..example"]\n',
+        b'[repositories]\nr = "u"\n[groups]\nr = ["com/example"]\n',
+        b'[repositories]\nr = "u"\n[groups]\nundeclared = ["com.example"]\n',
+        b'[repositories]\nr = "u"\ns = "v"\n[groups]\nr = ["com.example"]\ns = ["com.example"]\n',
     ],
-    ids=['syntax', 'encoding', 'repository-type', 'coordinates-type', 'local-type'],
+    ids=[
+        'syntax',
+        'encoding',
+        'repository-type',
+        'coordinates-type',
+        'local-type',
+        'groups-type',
+        'group-empty-part',
+        'group-character',
+        'group-repository-undeclared',
+        'group-claimed-twice',
+    ],
 )
 def test_declaration_errors(data: bytes) -> None:
     """Malformed declarations raise LockError naming the source."""

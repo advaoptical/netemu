@@ -202,6 +202,18 @@ def test_spec_applies_overrides_and_credentials(tmp_path: Path) -> None:
     assert 'abc' not in spec.model_dump_json()
 
 
+def test_spec_carries_the_groups_of_each_repository(tmp_path: Path) -> None:
+    """A repository gets the groups the declaration lists for it; the others, Maven Central included, get none."""
+    declaration = Declaration.parse(declaration_for(tmp_path, ['g:a:1'], extra='\n[groups]\nr = ["g", "h.sub"]\n'))
+
+    spec, _ = build_spec(declaration, settings_for(tmp_path), tmp_path / 'result.json')
+
+    assert [(repository.id, repository.groups) for repository in spec.repositories] == [
+        ('r', ('g', 'h.sub')),
+        (CENTRAL_REPOSITORY, ()),
+    ]
+
+
 def test_resolved_snapshot_has_a_timestamped_path(tmp_path: Path) -> None:
     """A unique SNAPSHOT is locked under its timestamped name, with the declared coordinate kept for information."""
     resolved = Resolved(
@@ -426,3 +438,41 @@ def test_real_gradle_reports_an_unresolvable_dependency(tmp_path: Path) -> None:
         produce_lock(tmp_path, settings=settings_for(tmp_path))
 
     assert not (tmp_path / 'java.lock.toml').exists()
+
+
+def test_real_gradle_takes_a_listed_group_from_its_repository_only(tmp_path: Path) -> None:
+    """Without ``[groups]`` Maven Central serves ``g:lib``; with the group listed for ``r`` it is not asked, so the lock fails."""
+    require_gradle()
+    publish(tmp_path / 'central', 'g:lib:1.0', b'library')
+    (tmp_path / 'private').mkdir()
+    settings = settings_for(tmp_path, repo={CENTRAL_REPOSITORY: str(tmp_path / 'central')})
+    (tmp_path / 'jgo.toml').write_bytes(declaration_for(tmp_path / 'private', ['g:lib:1.0']))
+
+    lock = produce_lock(tmp_path, settings=settings)
+
+    assert [(artifact.coordinate, artifact.repository) for artifact in lock.artifacts] == [('g:lib:1.0', CENTRAL_REPOSITORY)]
+
+    (tmp_path / 'jgo.toml').write_bytes(declaration_for(tmp_path / 'private', ['g:lib:1.0'], extra='\n[groups]\nr = ["g"]\n'))
+
+    with pytest.raises(ResolveError, match=r'Could not find g:lib:1\.0'):
+        produce_lock(tmp_path, settings=settings)
+
+
+def test_real_gradle_takes_a_group_of_a_subgroup_from_its_repository(tmp_path: Path) -> None:
+    """A listed group covers its subgroups, and other groups still come from Maven Central."""
+    require_gradle()
+    publish(tmp_path / 'central', 'com.example.tools:lib:1.0', b'subgroup')
+    publish(tmp_path / 'central', 'org.other:lib:1.0', b'other')
+    (tmp_path / 'private').mkdir()
+    settings = settings_for(tmp_path, repo={CENTRAL_REPOSITORY: str(tmp_path / 'central')})
+    extra = '\n[groups]\nr = ["com.example"]\n'
+
+    (tmp_path / 'jgo.toml').write_bytes(declaration_for(tmp_path / 'private', ['org.other:lib:1.0'], extra=extra))
+    lock = produce_lock(tmp_path, settings=settings)
+
+    assert [artifact.coordinate for artifact in lock.artifacts] == ['org.other:lib:1.0']
+
+    (tmp_path / 'jgo.toml').write_bytes(declaration_for(tmp_path / 'private', ['com.example.tools:lib:1.0'], extra=extra))
+
+    with pytest.raises(ResolveError, match=r'Could not find com\.example\.tools:lib:1\.0'):
+        produce_lock(tmp_path, settings=settings)

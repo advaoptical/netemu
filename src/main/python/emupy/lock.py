@@ -6,7 +6,7 @@ from pathlib import Path, PurePosixPath
 from typing import Annotated, Literal, Self
 
 import tomli_w
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError, field_validator, model_validator
 
 from .errors import LockError, LockStale
 
@@ -21,6 +21,7 @@ __all__ = (
     'LocalSection',
     'Lock',
     'LockJavaSection',
+    'MavenGroup',
     'Sha256',
 )
 
@@ -35,6 +36,9 @@ CENTRAL_URL = 'https://repo.maven.apache.org/maven2'
 
 Sha256 = Annotated[str, Field(pattern=r'^[0-9a-f]{64}$')]
 """A lower-case hex sha256 digest."""
+
+MavenGroup = Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$')]
+"""A Maven group id such as ``com.example``."""
 
 
 def parse_model[Model: BaseModel](model: type[Model], data: bytes, source: str, **computed: object) -> Model:
@@ -107,10 +111,35 @@ class Declaration(BaseModel):
     repositories: dict[str, str] = {}
     """Repository id to base URL, in order of preference."""
 
+    groups: dict[str, tuple[MavenGroup, ...]] = {}
+    """Repository id to the Maven groups, with their subgroups, that only this repository serves and no other is asked for."""
+
     dependencies: DependenciesSection = DependenciesSection()
     local: LocalSection = LocalSection()
     entrypoints: dict[str, str] = {}
     """Entry point name to main class."""
+
+    @model_validator(mode='after')
+    def check_groups(self) -> Self:
+        """Reject groups of an unknown repository, and a group that two repositories claim.
+
+        Returns:
+            The declaration itself.
+
+        Raises:
+            ValueError: If a repository id is neither declared nor Maven Central, or a group is listed twice.
+
+        """
+        if unknown := self.groups.keys() - self.repositories.keys() - {CENTRAL_REPOSITORY}:
+            raise ValueError(f'groups name repositories that are not declared: {sorted(unknown)}')
+
+        claimed: dict[str, str] = {}
+        for repository_id, groups in self.groups.items():
+            for group in groups:
+                if (other := claimed.setdefault(group, repository_id)) != repository_id:
+                    raise ValueError(f'group {group!r} is claimed by the repositories {other!r} and {repository_id!r}')
+
+        return self
 
     @classmethod
     def parse(cls, data: bytes, source: str = 'declaration') -> Self:
