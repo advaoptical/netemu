@@ -49,24 +49,14 @@ cmd = ["gradle", ":sdn4j-yang:compileJava"]
 [feature.dev.tasks.lock-java]
 cmd = ["emupy", "lock"]
 
-# The Python distribution of emupy; deploy-python uploads it to the index named by HATCH_PUBLISH_REPO (without the
-# scheme), HATCH_PUBLISH_USER and HATCH_PUBLISH_AUTH_TOKEN
+# The Python distribution of emupy; deploy-python uploads it to the index that hatch reads from the environment
+# variables HATCH_INDEX_REPO, HATCH_INDEX_USER and HATCH_INDEX_AUTH
 [feature.dev.tasks.build-python]
 cmd = ["hatch", "build", "--clean"]
 
 [feature.dev.tasks.deploy-python]
 depends-on = ["build-python"]
-cmd = [
-    "hatch",
-    "publish",
-    "--no-prompt",
-    "--repo",
-    "https://$HATCH_PUBLISH_REPO",
-    "--user",
-    "$HATCH_PUBLISH_USER",
-    "--auth",
-    "$HATCH_PUBLISH_AUTH_TOKEN",
-]
+cmd = ["hatch", "publish", "--no-prompt"]
 
 # The environment with JEP, for the tests that run a Python script inside a JVM: pixi run -e jep test
 [feature.jep.pypi-dependencies]

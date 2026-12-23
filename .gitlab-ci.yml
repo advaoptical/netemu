@@ -159,3 +159,35 @@ Publish NETEMU to Artifactory:
       ; else
       echo "Not publishing NETEMU, since it is neither marked as release nor snapshot!"
       ; fi
+
+
+Publish emupy to GitLab package registry:
+  stage: deploy
+  tags:
+    - docker
+#    - gdn-s-ae1
+    - muc-vs-ae1
+
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+$/
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+  variables:
+    HATCH_INDEX_REPO: "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/pypi"
+    HATCH_INDEX_USER: gitlab-ci-token
+    HATCH_INDEX_AUTH: "$CI_JOB_TOKEN"
+
+  script:
+    - >
+      if [ -n "$PIP_INDEX_URL" ] ; then
+      echo "Setting the PyPI index of the global pixi config: $PIP_INDEX_URL"
+      ; pixi config set --global pypi-config.index-url "$PIP_INDEX_URL"
+      ; fi
+    - >
+      if [ -n "$(git status --porcelain --untracked-files=no)" ] ; then
+      echo "Not publishing emupy, since the working tree has modified files!"
+      ; git status
+      ; exit 1
+      ; fi
+    - echo "Publishing the Python distribution of emupy ..."
+    - pixi run --locked --environment dev deploy-python

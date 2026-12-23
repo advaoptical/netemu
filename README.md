@@ -160,6 +160,8 @@ A `[groups]` table in `jgo.toml` restricts Maven groups to one repository: `priv
 
 After changing `jgo.toml`, regenerate the lock with `pixi run -e dev lock-java`. Tests, formatting, linting, and type checks run with `pixi run -e dev test`, `format`, `lint`, and `typecheck`; `pixi run -e jep test` also runs the tests that need a real JVM with Jep.
 
+The CI job `Publish emupy to GitLab package registry` uploads the `emupy` package to the PyPI registry of this GitLab project, for every Git tag `X.Y.Z` (a plain version tag also makes a Java release) and as the development version `X.Y.Z.devN+g<hash>` for every commit to the default branch. pip, uv and pixi skip development versions unless asked (`pip install --pre`). `pixi run --environment dev build-python` builds the same distribution locally into `dist/`.
+
 ### Before you start coding... a quick NETMEU API overview
 
 ```mermaid
